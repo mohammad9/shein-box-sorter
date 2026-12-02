@@ -109,8 +109,10 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
 
 /* customers */
 .cust-head { display: flex; align-items: center; gap: 10px; }
+.cust-head .cnum-wrap { flex: 1; min-width: 60px; display: flex; flex-direction: column; gap: 6px; }
+.cust-head .cnum-wrap .btn { align-self: flex-start; }
 .cust-head .cnum {
-  flex: 1; min-width: 60px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
   color: inherit; font: inherit; font-weight: 700; resize: none; overflow: hidden; display: block;
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.3;
 }
@@ -659,7 +661,8 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
       var done = c.items.filter(function (it) { return it.picked >= it.qty; });
       return '<div class="card">' +
         '<div class="cust-head"><span class="dot" style="background:' + color(c) + '"></span><h3>' + esc(c.name) + '</h3>' +
-        '<textarea class="cnum" rows="1" inputmode="numeric" autocomplete="off" placeholder="#" aria-label="Number for ' + esc(c.name) + '" data-c="' + ci + '">' + esc(c.num || '') + '</textarea>' +
+        '<div class="cnum-wrap"><textarea class="cnum" rows="1" inputmode="numeric" autocomplete="off" placeholder="#" aria-label="Number for ' + esc(c.name) + '" data-c="' + ci + '">' + esc(c.num || '') + '</textarea>' +
+        '<button type="button" class="btn small cnum-save" data-c="' + ci + '">Save</button></div>' +
         '<span class="small" style="font-variant-numeric:tabular-nums">' + picked + '/' + total + '</span></div>' +
         '<div class="bar"><i style="width:' + pct + '%;background:' + color(c) + '"></i></div>' +
         '<div class="small ' + (missing.length ? 'muted' : '') + '" style="' + (missing.length ? '' : 'color:var(--ok);font-weight:700') + '">' +
@@ -702,7 +705,7 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
       c.num = v;
       save(); pushBox();
     }
-    var nums = Array.prototype.slice.call(list.querySelectorAll("input.cnum"));
+    var nums = Array.prototype.slice.call(list.querySelectorAll("textarea.cnum"));
     nums.forEach(function (inp, k) {
       fitNum(inp);
       inp.addEventListener("input", function () { fitNum(inp); });
@@ -713,6 +716,14 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
         saveNum(inp);
         var next = nums[k + 1];
         if (next) { next.focus(); next.select(); } else inp.blur();
+      });
+    });
+    list.querySelectorAll("button.cnum-save").forEach(function (b, k) {
+      b.addEventListener("click", function () {
+        var inp = nums[k];
+        if (!inp) return;
+        saveNum(inp);
+        toast("Number saved for " + state.customers[b.dataset.c].name);
       });
     });
     list.querySelectorAll("input.qty").forEach(function (inp) {
