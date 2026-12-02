@@ -109,6 +109,10 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
 
 /* customers */
 .cust-head { display: flex; align-items: center; gap: 10px; }
+.cust-head .cnum {
+  width: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  color: inherit; font: inherit; font-weight: 700; text-align: center; flex: none;
+}
 .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
 .cust-head h3 { margin: 0; font-size: 17px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 10px 0 6px; }
@@ -614,7 +618,7 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
     }
     // Don't redraw under someone typing a quantity; it redraws once they finish.
     var active = document.activeElement;
-    if (active && active.classList.contains("qty") && list.contains(active)) return;
+    if (active && (active.classList.contains("qty") || active.classList.contains("cnum")) && list.contains(active)) return;
     var html = state.customers.map(function (c, ci) {
       var total = 0, picked = 0;
       c.items.forEach(function (it) { total += it.qty; picked += Math.min(it.picked, it.qty); });
@@ -622,7 +626,8 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
       var missing = c.items.filter(function (it) { return it.picked < it.qty; });
       var done = c.items.filter(function (it) { return it.picked >= it.qty; });
       return '<div class="card">' +
-        '<div class="cust-head"><span class="dot" style="background:' + color(c) + '"></span><h3>' + esc(c.name) + '</h3>' +
+        '<div class="cust-head"><input class="cnum" type="text" inputmode="numeric" autocomplete="off" placeholder="#" aria-label="Number for ' + esc(c.name) + '" value="' + esc(c.num || '') + '" data-c="' + ci + '">' +
+        '<span class="dot" style="background:' + color(c) + '"></span><h3>' + esc(c.name) + '</h3>' +
         '<span class="small" style="font-variant-numeric:tabular-nums">' + picked + '/' + total + '</span></div>' +
         '<div class="bar"><i style="width:' + pct + '%;background:' + color(c) + '"></i></div>' +
         '<div class="small ' + (missing.length ? 'muted' : '') + '" style="' + (missing.length ? '' : 'color:var(--ok);font-weight:700') + '">' +
@@ -644,6 +649,26 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
     list.innerHTML = html;
     list.querySelectorAll("details[data-cust]").forEach(function (d) {
       d.addEventListener("toggle", function () { itemsOpen[d.dataset.cust] = d.open; });
+    });
+    // Number in front of each name: Enter saves it and jumps to the next customer's number.
+    function saveNum(inp) {
+      var c = state.customers[inp.dataset.c];
+      if (!c) return;
+      var v = inp.value.trim();
+      if ((c.num || "") === v) return;
+      c.num = v;
+      save(); pushBox();
+    }
+    var nums = Array.prototype.slice.call(list.querySelectorAll("input.cnum"));
+    nums.forEach(function (inp, k) {
+      inp.addEventListener("change", function () { saveNum(inp); });
+      inp.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        saveNum(inp);
+        var next = nums[k + 1];
+        if (next) { next.focus(); next.select(); } else inp.blur();
+      });
     });
     list.querySelectorAll("input.qty").forEach(function (inp) {
       inp.addEventListener("keydown", function (e) { if (e.key === "Enter") inp.blur(); });
@@ -716,7 +741,7 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
     return {
       updated: { ".sv": "timestamp" },
       customers: state.customers.map(function (c) {
-        return { name: c.name, color: c.color, items: c.items.map(function (it) {
+        return { name: c.name, num: c.num || "", color: c.color, items: c.items.map(function (it) {
           return { sku: it.sku, size: it.size || "", name: it.name || "", img: it.img || "", qty: it.qty, picked: it.picked };
         }) };
       })
@@ -735,7 +760,7 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
   function fromRemote(data) {
     return (data && data.customers || []).map(function (c, i) {
       return {
-        id: "r" + i, name: c.name, color: COLORS.indexOf(c.color) >= 0 ? c.color : COLORS[i % COLORS.length],
+        id: "r" + i, name: c.name, num: c.num || "", color: COLORS.indexOf(c.color) >= 0 ? c.color : COLORS[i % COLORS.length],
         items: (c.items || []).map(function (it) {
           return { sku: it.sku, size: it.size || "", name: it.name || "", img: it.img || "", qty: Number(it.qty) || 1, picked: Number(it.picked) || 0 };
         })
@@ -934,7 +959,7 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
         var row = [it.sku, it.size || "", String(it.name || "").slice(0, 60), shortImg(it.img), it.qty];
         if (withPicked) row.push(it.picked);
         return row;
-      })];
+      }), c.num || ""];
     });
     var json = JSON.stringify(data);
     if (window.CompressionStream) {
@@ -949,7 +974,7 @@ ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
     return JSON.parse(json).map(function (c, i) {
       return {
         id: "c" + Date.now().toString(36) + i,
-        name: c[0], color: COLORS[c[1]] || COLORS[i % COLORS.length],
+        name: c[0], num: c[3] || "", color: COLORS[c[1]] || COLORS[i % COLORS.length],
         items: c[2].map(function (r) { return { sku: r[0], size: r[1], name: r[2], img: longImg(r[3]), qty: Number(r[4]) || 1, picked: Number(r[5]) || 0 }; })
       };
     });
